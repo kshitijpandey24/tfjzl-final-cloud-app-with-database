@@ -1,6 +1,6 @@
 from django.shortcuts import render
 from django.http import HttpResponseRedirect
-# <HINT> Import any new Models here
+from .models import Course, Enrollment, Question, Choice, Submission
 from .models import Course, Enrollment
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, render, redirect
@@ -131,6 +131,42 @@ def extract_answers(request):
         # For each selected choice, check if it is a correct answer or not
         # Calculate the total score
 #def show_exam_result(request, course_id, submission_id):
+def submit(request, course_id):
+    """Create an exam submission and redirect to its result."""
+    course = get_object_or_404(Course, pk=course_id)
+    user = request.user
+    enrollment = Enrollment.objects.get(user=user, course=course)
+    submission = Submission.objects.create(enrollment=enrollment)
+    choices = extract_answers(request)
+    submission.choices.set(choices)
 
+    return HttpResponseRedirect(
+        reverse(
+            viewname="onlinecourse:exam_result",
+            args=(course_id, submission.id),
+        )
+    )
+
+
+def show_exam_result(request, course_id, submission_id):
+    """Calculate and display the result of an exam submission."""
+    course = get_object_or_404(Course, pk=course_id)
+    submission = Submission.objects.get(id=submission_id)
+    choices = submission.choices.all()
+
+    total_score = 0
+    for question in course.question_set.all():
+        correct_choices = question.choice_set.filter(is_correct=True)
+        selected_choices = choices.filter(question=question)
+
+        if set(correct_choices) == set(selected_choices):
+            total_score += question.grade
+
+    context = {
+        "course": course,
+        "grade": total_score,
+        "choices": choices,
+    }
+    return render(request, "onlinecourse/exam_result_bootstrap.html", context)
 
 
